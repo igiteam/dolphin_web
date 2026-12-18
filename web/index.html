@@ -44,7 +44,54 @@
         object-fit: contain;
       }
 
-      /* Hide everything except the frame + HUD/drop/notices */
+      /* Click-to-insert-disc overlay (shown until a disc is loaded) */
+      .insert-disc-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        background: radial-gradient(circle at center, rgba(16, 20, 28, 0.72), rgba(0, 0, 0, 0.92));
+        color: #f3f6fa;
+        cursor: pointer;
+        user-select: none;
+        transition: opacity 160ms ease;
+      }
+
+      .insert-disc-overlay[hidden] {
+        display: none;
+      }
+
+      .insert-disc-icon {
+        width: 76px;
+        height: 76px;
+        border-radius: 999px;
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        display: grid;
+        place-items: center;
+        background: rgba(255, 255, 255, 0.06);
+      }
+
+      .insert-disc-icon svg {
+        width: 44px;
+        height: 44px;
+      }
+
+      .insert-disc-label {
+        font: 600 15px/1.2 system-ui, -apple-system, sans-serif;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .insert-disc-sub {
+        font: 400 12px/1.3 system-ui, -apple-system, sans-serif;
+        opacity: 0.72;
+      }
+
+      /* Hide everything visually while keeping all DOM nodes intact for JS */
       .topbar,
       .layout-menu,
       .layout-menu-backdrop,
@@ -57,10 +104,95 @@
         display: none !important;
       }
     </style>
+    <script>
+      (function () {
+        const params = new URLSearchParams(window.location.search);
+        const paramMap = {
+          video: "settingVideo",
+          pacing: "settingPacing",
+          queue: "settingQueue",
+          fastsw: "settingFastSw",
+          resolution: "settingResolution",
+          cpu: "settingCpu",
+          presenter: "settingPresenter",
+          ogl: "settingOglProxy",
+          jit: "settingJitTier",
+          speed: "settingSpeed"
+        };
+
+        function applyUrlSettings() {
+          for (const [key, id] of Object.entries(paramMap)) {
+            const val = params.get(key);
+            if (!val) continue;
+            const el = document.getElementById(id);
+            if (el && [...el.options].some((o) => o.value === val)) {
+              el.value = val;
+              el.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+          }
+
+          const aspect = params.get("aspect") || "16:9";
+          const aspectEl = document.getElementById("aspectSelect");
+          if (aspectEl && [...aspectEl.options].some((o) => o.value === aspect)) {
+            aspectEl.value = aspect;
+            aspectEl.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+
+          for (const [key, id] of [
+            ["wasmjit", "settingWasmJit"],
+            ["forcejit", "settingForceJit"],
+            ["metrics", "settingMetrics"]
+          ]) {
+            if (!params.has(key)) continue;
+            const cb = document.getElementById(id);
+            if (cb) {
+              cb.checked = params.get(key) === "1" || params.get(key) === "true";
+              cb.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+          }
+        }
+
+        function syncDiscOverlay() {
+          const overlay = document.getElementById("insertDiscOverlay");
+          const lcdTitle = document.getElementById("lcdTitle");
+          const gameTitle = document.getElementById("gameTitle");
+          if (!overlay) return;
+          const titleText = ((lcdTitle && lcdTitle.textContent) || (gameTitle && gameTitle.textContent) || "").trim();
+          const hasDisc = titleText !== "" && titleText !== "NO DISC" && titleText !== "No game loaded";
+          overlay.hidden = hasDisc;
+        }
+
+        window.addEventListener("DOMContentLoaded", () => {
+          applyUrlSettings();
+          syncDiscOverlay();
+
+          const romInput = document.getElementById("romInput");
+          const overlay = document.getElementById("insertDiscOverlay");
+          if (overlay && romInput) {
+            overlay.addEventListener("click", (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              romInput.click();
+            });
+            romInput.addEventListener("change", () => {
+              if (romInput.files && romInput.files.length) {
+                overlay.hidden = true;
+              }
+            });
+          }
+
+          const observer = new MutationObserver(syncDiscOverlay);
+          for (const id of ["lcdTitle", "gameTitle"]) {
+            const target = document.getElementById(id);
+            if (target) observer.observe(target, { childList: true, characterData: true, subtree: true });
+          }
+        });
+      })();
+    </script>
   </head>
   <body>
     <div class="app-shell">
-      <header class="topbar" hidden>
+      <header class="topbar">
         <button type="button" class="menu-toggle" id="btn-layout-menu" aria-label="Layout menu" aria-expanded="false" aria-controls="layout-menu"><span></span><span></span><span></span></button>
         <div class="brand">
           <span class="mark" aria-hidden="true"></span>
@@ -120,6 +252,17 @@
             <div class="crt-bezel">
               <div class="screen-viewport">
                 <canvas id="screen" width="640" height="480" aria-label="Emulator screen"></canvas>
+                <button type="button" class="insert-disc-overlay" id="insertDiscOverlay" aria-label="Insert CD or disc image">
+                  <span class="insert-disc-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                      <circle cx="12" cy="12" r="9" />
+                      <circle cx="12" cy="12" r="2.5" />
+                      <path d="M12 3a9 9 0 0 1 9 9" stroke-linecap="round" />
+                    </svg>
+                  </span>
+                  <span class="insert-disc-label">Insert CD</span>
+                  <span class="insert-disc-sub">Click screen or drop .iso / .wbfs / .rvz</span>
+                </button>
                 <div class="blank-probe-notice" id="blankProbeNotice" role="status" hidden></div>
                 <div class="screen-osd" id="screenHud">
                   <span><strong id="hudFps">0</strong> present</span>
@@ -147,7 +290,7 @@
                 <div class="scanlines" aria-hidden="true"></div>
               </div>
             </div>
-            <div class="crt-footer" hidden>
+            <div class="crt-footer">
               <span class="power-light"></span>
               <div class="transport" aria-label="Playback controls">
                 <label class="file-button tip" data-tip="Open a GameCube disc image">
@@ -157,7 +300,7 @@
                 </label>
                 <button id="runButton" class="tip" type="button" data-tip="Pause or resume emulation" aria-label="Pause"><span class="glyph" aria-hidden="true">&#x23F8;</span></button>
                 <button id="resetButton" class="tip" type="button" data-tip="Reset the console" aria-label="Reset"><span class="glyph" aria-hidden="true">&#x21BB;</span></button>
-                <button id="muteButton" class="tip" type="button" data-tip="Mute or unmute audio" aria-label="Muted">&#x1F507;</button>
+                <button id="muteButton" class="tip" type="button" data-tip="Mute or unmute audio" aria-label="Muted"><span class="glyph" aria-hidden="true">&#x1F507;</span></button>
                 <span class="transport-sep" aria-hidden="true"></span>
                 <button id="saveButton" class="tip" type="button" data-tip="Save state to the selected slot" aria-label="Save state" disabled><span class="glyph" aria-hidden="true">&#x1F4BE;</span><span class="btn-text">Save state</span></button>
                 <button id="loadButton" class="tip" type="button" data-tip="Load state from the selected slot" aria-label="Load state" disabled><span class="glyph" aria-hidden="true">&#x21BA;</span><span class="btn-text">Load state</span></button>
@@ -168,7 +311,7 @@
                 <span class="sr-only">Aspect ratio</span>
                 <select id="aspectSelect">
                   <option value="4:3">4:3</option>
-                  <option value="16:9">16:9</option>
+                  <option value="16:9" selected>16:9</option>
                 </select>
               </label>
               <span class="volume-dial tip" data-tip="Volume">
@@ -181,13 +324,80 @@
           <div class="touch-controls" id="touch-controls" role="group" aria-label="On-screen controls" hidden></div>
         </section>
 
-        <aside class="control-panel" id="controlPanel" aria-label="Emulator controls" hidden>
+        <aside class="control-panel" id="controlPanel" aria-label="Emulator controls">
           <div class="controls-panel" id="widget-grid">
-            <section class="panel-block game-block card" data-widget="game"><h2>Game</h2><span id="gameSize">No file</span><p class="game-title" id="gameTitle">No game loaded</p><p class="muted" id="mountNote">Dolphin WASM core</p></section>
+            <section class="panel-block game-block card" data-widget="game">
+              <h2>Game</h2>
+              <span id="gameSize">No file</span>
+              <p class="game-title" id="gameTitle">No game loaded</p>
+              <p class="muted" id="mountNote">Dolphin WASM core</p>
+            </section>
             <section class="panel-block card save-state-panel" data-widget="savestates" id="saveStatePanel"></section>
             <section class="panel-block card" data-widget="lanplay" id="lanPlay"></section>
             <section class="panel-block card" data-widget="lansaves"></section>
-            <form class="settings-panel card" data-widget="settings" data-default-span="2" id="settingsForm"></form>
+            <form class="settings-panel card" data-widget="settings" data-default-span="2" id="settingsForm">
+              <select id="settingCore"><option value="upstream">Upstream</option></select>
+              <select id="settingVideo">
+                <option value="auto">Automatic (WebGPU preferred)</option>
+                <option value="software">Software fallback</option>
+                <option value="wgpu">WebGPU hardware (experimental)</option>
+                <option value="ogl">OpenGL GPU</option>
+                <option value="null">Null video</option>
+              </select>
+              <select id="settingOglProxy">
+                <option value="proxy">Compatible GL</option>
+                <option value="worker">Direct worker GL</option>
+                <option value="main">Main thread GL</option>
+                <option value="readback">Readback debug</option>
+              </select>
+              <select id="settingResolution">
+                <option value="full">Full 640x480</option>
+                <option value="0.75">75% present</option>
+                <option value="half">Half 320x240</option>
+              </select>
+              <select id="settingSpeed">
+                <option value="0.5">0.5x</option>
+                <option value="0.75">0.75x</option>
+                <option value="1">1x</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+                <option value="unlimited">Unlimited</option>
+              </select>
+              <select id="settingCpu">
+                <option value="auto">Auto</option>
+                <option value="single">Single thread</option>
+                <option value="dual">Dual core</option>
+              </select>
+              <select id="settingPresenter">
+                <option value="webgpu">WebGPU</option>
+                <option value="webgl">WebGL</option>
+                <option value="2d">Canvas 2D</option>
+              </select>
+              <select id="settingQueue">
+                <option value="2">2 frames</option>
+                <option value="4">4 frames</option>
+                <option value="8">8 frames</option>
+                <option value="12">12 frames</option>
+              </select>
+              <select id="settingPacing">
+                <option value="auto">Automatic</option>
+                <option value="tick">Tick</option>
+                <option value="smooth">Smooth</option>
+                <option value="direct">Direct</option>
+              </select>
+              <select id="settingFastSw">
+                <option value="0">Full quality</option>
+                <option value="1">Balanced</option>
+                <option value="2">Emergency speed</option>
+              </select>
+              <select id="settingJitTier">
+                <option value="guarded">Guarded</option>
+                <option value="mixed">Mixed experimental</option>
+              </select>
+              <input id="settingWasmJit" type="checkbox">
+              <input id="settingForceJit" type="checkbox">
+              <input id="settingMetrics" type="checkbox">
+            </form>
             <section class="panel-block card" data-widget="input"></section>
             <section class="debug-panel" id="debugPanel" aria-label="Diagnostics" hidden></section>
           </div>
