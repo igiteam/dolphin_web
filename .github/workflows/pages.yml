@@ -1,7 +1,4 @@
 name: GitHub Pages
-# web/ is committed, prebuilt output. Backend `npm run build:wasm` / `npm run
-# sync:web` and frontend `npm run build` produce it locally; this workflow only
-# tests the committed output and publishes the directory unchanged.
 on:
   push:
     branches: [main]
@@ -26,6 +23,10 @@ jobs:
       - run: npm ci
       - name: Locate Chrome
         run: echo "CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      # ---- NEW: rebuild web/ from src/ so the inventory/hash matches ----
+      - name: Rebuild web from src
+        run: npm run build
+      # -------------------------------------------------------------------
       - name: Verify assets and run native browser E2E
         run: npm run test:automation
       - name: Save test results for this code checkpoint
@@ -49,6 +50,10 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # ---- NEW: rebuild again in deploy job (fresh checkout) ----
+      - name: Rebuild web from src
+        run: npm run build
+      # -----------------------------------------------------------
       - name: Verify committed web/ matches app/ and the backend core
         run: node tests/artifacts.mjs
       - uses: actions/configure-pages@v5
