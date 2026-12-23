@@ -1,6 +1,11 @@
 [build]
   publish = "web"
+  functions = "netlify/functions"
 
+[functions]
+  node_bundler = "esbuild"
+
+# ---- Security / isolation headers (needed for SharedArrayBuffer) ----
 [[headers]]
   for = "/*"
   [headers.values]
@@ -8,6 +13,7 @@
     Cross-Origin-Embedder-Policy = "require-corp"
     Cross-Origin-Resource-Policy = "same-origin"
 
+# ---- WASM + JS content types ----
 [[headers]]
   for = "/*.wasm"
   [headers.values]
@@ -17,3 +23,22 @@
   for = "/*.js"
   [headers.values]
     Content-Type = "application/javascript; charset=utf-8"
+
+# ---- Don't cache the entry HTML ----
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
+# ---- API function redirects ----
+[[redirects]]
+  from = "/api/file"
+  to = "/.netlify/functions/github-file"
+  status = 200
+  force = true
+
+# ---- SPA fallback (must be last) ----
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
