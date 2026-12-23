@@ -2,9 +2,7 @@
 
 Dolphin is a GameCube / Wii emulator, allowing you to play games for these two platforms on PC with improvements.
 
-A browser frontend for Shubin123, using the library and controls patterns from [Azahar Web](https://shubin123.github.io/azahar_web/), with an actual Dolphin Emscripten core.
-
-**Play:** https://shubin123.github.io/dolphin_web/
+**Play:** https://igiteam.github.io/dolphinweb/
 
 ## Run locally
 
